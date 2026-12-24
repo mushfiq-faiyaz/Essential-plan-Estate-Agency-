@@ -215,8 +215,8 @@ def check_fast_path(question: str):
     # Property & life-safety emergencies: give the exact number straight away
     if any(w in q for w in ["smell of gas", "gas smell", "smell gas", "gas leak"]):
         return "If you smell gas, leave the property immediately and call the National Gas Emergency Service on 0800 111 999."
-    if any(w in q for w in ["fire", "danger to life", "life in danger"]):
-        return "If there is a fire or danger to life, call 999 immediately."
+    if any(w in q for w in ["fire", "immediate danger", "danger to life", "life in danger"]):
+        return "If there is a fire or immediate danger, call 999 immediately."
     if any(w in q for w in ["power cut", "no electricity", "blackout"]):
         return "For a power cut, call 105."
     if any(w in q for w in ["water leak", "burst pipe", "flooding"]):

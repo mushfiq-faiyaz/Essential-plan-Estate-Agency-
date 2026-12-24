@@ -101,7 +101,7 @@ EMERGENCY_NOTICE = (
 )
 
 # Small footer line at the very bottom of the chat window.
-FOOTER_NOTICE = "AI assistant · Not legal, mortgage or tax advice · Emergency? 999 / Gas 0800 111 999"
+FOOTER_NOTICE = "AI assistant · Confirm availability & bookings with our team"
 
 # Reply shown when the chatbot cannot find an answer in the agency's documents.
 FALLBACK_MSG = f"I don't have that information. Please contact Maple Key Estates directly on {AGENCY_PHONE} or email {AGENCY_EMAIL}."
@@ -157,8 +157,8 @@ INSTANT_ANSWERS = {
         "response": "If you smell gas, leave the property immediately and call the National Gas Emergency Service on 0800 111 999."
     },
     "fire_life_emergency": {
-        "keywords": ["fire", "danger to life", "smoke alarm going off"],
-        "response": "If there is a fire or danger to life, call 999 immediately."
+        "keywords": ["fire", "immediate danger", "danger to life", "smoke alarm going off"],
+        "response": "If there is a fire or immediate danger, call 999 immediately."
     },
     "emergency_info": {
         "keywords": ["emergency", "urgent problem", "water leak", "power cut"],
@@ -195,7 +195,7 @@ SECURITY & COMPLIANCE:
 
 EMERGENCIES (GIVE THE RIGHT NUMBER STRAIGHT AWAY):
 - Smell of gas: leave the property and call the National Gas Emergency Service on 0800 111 999.
-- Fire or danger to life: call 999.
+- Fire, immediate danger, or danger to life: call 999.
 - Power cut: call 105.
 - Serious water leak: turn off the stopcock if safe, then call {AGENCY_PHONE} (out of hours, managed tenants can call 07700 900456).
 
