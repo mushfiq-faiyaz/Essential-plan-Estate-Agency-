@@ -1,11 +1,26 @@
 // Low Tier Widget — Basic UI, Vector Search, No Memory.
 
 (function () {
+    const _currentScript = document.currentScript
+        || document.querySelector('script[src*="widget.js"]');
+    const _dataApiUrl = _currentScript && _currentScript.getAttribute("data-api-url");
+    let _scriptOrigin = "";
+    if (_currentScript && _currentScript.src) {
+        try {
+            const _parsed = new URL(_currentScript.src, window.location.href);
+            if (_parsed.protocol === "http:" || _parsed.protocol === "https:") {
+                _scriptOrigin = _parsed.origin;
+            }
+        } catch (e) {}
+    }
     const _isLocalStatic = window.location.protocol === "file:"
         || !window.location.origin
         || window.location.origin === "null"
         || ((window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") && window.location.port !== "8000");
-    const BASE_URL    = _isLocalStatic ? "http://127.0.0.1:8000" : window.location.origin;
+    const BASE_URL = (_dataApiUrl || "").replace(/\/+$/, "")
+        || (_isLocalStatic && (!_scriptOrigin || _scriptOrigin === window.location.origin) ? "http://127.0.0.1:8000" : "")
+        || _scriptOrigin
+        || (_isLocalStatic ? "http://127.0.0.1:8000" : window.location.origin);
     const API_URL     = BASE_URL + "/chat/stream";
     const CONFIG_URL  = BASE_URL + "/config";
     const SESSION_URL = BASE_URL + "/session";
