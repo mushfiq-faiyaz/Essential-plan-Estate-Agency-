@@ -386,7 +386,65 @@
         return d.getHours().toString().padStart(2, '0') + ":" + d.getMinutes().toString().padStart(2, '0');
     }
 
+    let bottomSpacer = null;
+
+    function ensureBottomSpacer() {
+        if (!bottomSpacer) {
+            bottomSpacer = document.createElement('div');
+            bottomSpacer.id = 'lr-scroll-spacer';
+            bottomSpacer.style.flexShrink = '0';
+            bottomSpacer.style.display = 'none';
+        }
+        if (bottomSpacer.parentNode !== messages) {
+            messages.appendChild(bottomSpacer);
+        }
+        return bottomSpacer;
+    }
+
+    function appendToMessages(node) {
+        if (bottomSpacer && bottomSpacer.parentNode === messages) {
+            messages.insertBefore(node, bottomSpacer);
+        } else {
+            messages.appendChild(node);
+        }
+    }
+
+    function updateBottomSpacer(userRow, botRow) {
+        if (!userRow) return;
+        const spacer = ensureBottomSpacer();
+        const styles = getComputedStyle(messages);
+        const padTop = parseFloat(styles.paddingTop) || 0;
+        const padBottom = parseFloat(styles.paddingBottom) || 0;
+        const gap = parseFloat(styles.rowGap || styles.gap) || 0;
+
+        const availableHeight = messages.clientHeight - padTop - padBottom;
+        const userRect = userRow.getBoundingClientRect();
+        const endRect = (botRow || userRow).getBoundingClientRect();
+        const turnHeight = endRect.bottom - userRect.top;
+
+        const needed = Math.max(0, availableHeight - turnHeight - gap);
+        if (needed > 0) {
+            spacer.style.height = `${needed}px`;
+            spacer.style.display = 'block';
+        } else {
+            spacer.style.height = '0px';
+            spacer.style.display = 'none';
+        }
+    }
+
+    function anchorTurnToTop(userRow, botRow) {
+        if (!userRow) return;
+        updateBottomSpacer(userRow, botRow);
+        const padTop = parseFloat(getComputedStyle(messages).paddingTop) || 0;
+        const msgRect = messages.getBoundingClientRect();
+        const userRect = userRow.getBoundingClientRect();
+        messages.scrollTop += (userRect.top - msgRect.top) - padTop;
+    }
+
     function scrollToBottom() {
+        if (bottomSpacer) {
+            bottomSpacer.style.display = 'none';
+        }
         if (userScrolledUp) return;
         requestAnimationFrame(() => {
             messages.scrollTop = messages.scrollHeight;
@@ -442,21 +500,22 @@
         return checkLimits();
     }
 
-    function renderMessage(role, text, time) {
+    function renderMessage(role, text, time, opts) {
+        const skipScroll = Boolean(opts && opts.skipScroll);
         if (role === 'system') {
             const row = document.createElement('div');
             row.className = 'lr-system-msg-row';
             row.innerHTML = `<div class="lr-system-msg">${text}</div>`;
-            messages.appendChild(row);
-            scrollToBottom();
+            appendToMessages(row);
+            if (!skipScroll) scrollToBottom();
             return row;
         }
         const row = document.createElement('div');
         row.className = `lr-msg-row ${role === 'user' ? 'user' : 'bot'}`;
         const avatar = role === 'user' ? '' : getBotAvatarHtml();
         row.innerHTML = avatar + `<div class="lr-msg ${role}"><div class="lr-msg-text">${formatText(text)}</div><div class="lr-timestamp">${time}</div></div>`;
-        messages.appendChild(row);
-        scrollToBottom();
+        appendToMessages(row);
+        if (!skipScroll) scrollToBottom();
         return row;
     }
 
@@ -475,7 +534,7 @@
             chip.onclick = () => handleQuickAction(action);
             chipsRow.appendChild(chip);
         });
-        messages.appendChild(chipsRow);
+        appendToMessages(chipsRow);
         scrollToBottom();
     }
 
@@ -541,13 +600,15 @@
         const instantResponse = findInstantAnswer(action);
 
         const tUser = getTime();
-        renderMessage('user', action, tUser);
+        const userRow = renderMessage('user', action, tUser, { skipScroll: true });
         chatLog.push({ role: 'user', content: action, time: tUser });
 
         const tBot = getTime();
         const botText = instantResponse || "I don't have that information. Please contact Maple Key Estates directly.";
-        renderMessage('bot', botText, tBot);
+        const botRow = renderMessage('bot', botText, tBot, { skipScroll: true });
         chatLog.push({ role: 'assistant', content: botText, time: tBot });
+
+        anchorTurnToTop(userRow, botRow);
     }
 
     // --- History & overlay stack (mobile Back button support) ---
@@ -670,7 +731,7 @@
         userScrolledUp = false; 
 
         const tUser = getTime();
-        renderMessage('user', text, tUser);
+        const userRow = renderMessage('user', text, tUser, { skipScroll: true });
         chatLog.push({ role: 'user', content: text, time: tUser });
 
         input.value = ""; 
@@ -679,13 +740,15 @@
         const instantResponse = findInstantAnswer(text);
         if (instantResponse) {
             const tBot = getTime();
-            renderMessage('bot', instantResponse, tBot);
+            const botRow = renderMessage('bot', instantResponse, tBot, { skipScroll: true });
             chatLog.push({ role: 'assistant', content: instantResponse, time: tBot });
+            anchorTurnToTop(userRow, botRow);
             return;
         }
 
         if (!checkLimits()) {
-            renderMessage('bot', LIMIT_MESSAGE, getTime());
+            const botRow = renderMessage('bot', LIMIT_MESSAGE, getTime(), { skipScroll: true });
+            anchorTurnToTop(userRow, botRow);
             return;
         }
 
@@ -696,8 +759,8 @@
         const botRow = document.createElement('div');
         botRow.className = 'lr-msg-row bot';
         botRow.innerHTML = getBotAvatarHtml() + `<div class="lr-msg bot"><div class="lr-typing-indicator"><span></span><span></span><span></span></div></div>`;
-        messages.appendChild(botRow);
-        scrollToBottom();
+        appendToMessages(botRow);
+        anchorTurnToTop(userRow, botRow);
 
         const botDiv = botRow.querySelector('.lr-msg');
         let accumulatedText = "";
@@ -752,19 +815,20 @@
                 : accumulatedText;
 
             const tBot = getTime();
-            
-            // --- THE SCROLL FIX ---
-            // Capture current scroll position BEFORE injecting the text
-            // This stops the browser from auto-scrolling to the bottom when the height expands.
+            const styles = getComputedStyle(messages);
+            const padTop = parseFloat(styles.paddingTop) || 0;
             const prevScrollPos = messages.scrollTop;
+            const wasUserRowAtTop = Math.abs(userRow.getBoundingClientRect().top - messages.getBoundingClientRect().top - padTop) < 5;
 
-            // Pop the text in
             botDiv.innerHTML = `<div class="lr-msg-text">${formatText(finalText)}</div><div class="lr-timestamp">${tBot}</div>`;
-            
             chatLog.push({ role: 'assistant', content: finalText, time: tBot });
 
-            // Restore the scroll position so the user stays exactly where the 3 dots were
-            messages.scrollTop = prevScrollPos;
+            updateBottomSpacer(userRow, botRow);
+            if (wasUserRowAtTop) {
+                messages.scrollTop += (userRow.getBoundingClientRect().top - messages.getBoundingClientRect().top) - padTop;
+            } else {
+                messages.scrollTop = prevScrollPos;
+            }
 
         } catch (error) {
             let friendlyMsg = `Sorry, something went wrong. Please try again in a moment or contact Maple Key Estates directly on ${AGENCY_PHONE} or email ${AGENCY_EMAIL}.`;
@@ -774,6 +838,7 @@
                 friendlyMsg = "This chat is not available on this website.";
             }
             botDiv.innerHTML = `<div class="lr-msg-text" style="color:#6b7280;">${friendlyMsg}</div>`;
+            updateBottomSpacer(userRow, botRow);
         } finally {
             input.disabled = false;
             sendBtn.disabled = false;
