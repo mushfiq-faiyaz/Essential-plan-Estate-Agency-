@@ -77,8 +77,8 @@
     let BOOKING_URL = "";
     let PRIVACY_POLICY_URL = "#";
     const NOTICE_STORAGE_KEY = "ranfie_notice_seen_v2";
-    let AGENCY_PHONE = "";
-    let AGENCY_EMAIL = "";
+    let AGENCY_PHONE = "020 7946 0321";
+    let AGENCY_EMAIL = "hello@maplekey.example.co.uk";
     let AGENCY_ADDRESS = "";
     let EMERGENCY_NOTICE = "AI assistant for Maple Key Estates, not legal, mortgage or tax advice. Please don't share ID documents or bank details in chat.";
     let FOOTER_NOTICE = "AI assistant · Confirm availability & bookings with our team";

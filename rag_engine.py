@@ -11,6 +11,7 @@ from client_config import (
 )
 from llm_client import call_llm, stream_llm
 from security import is_blocked, SAFE_REPLY
+from relayops_reporter import record_unanswered_question, record_error
 
 load_dotenv()
 
@@ -274,6 +275,7 @@ def ask_bot(question: str):
 
     context_text, sources = get_context(fixed_question)
     if not context_text:
+        record_unanswered_question(question)
         return {"answer": FALLBACK_MSG, "sources": []}
 
     system_content = _build_system_content(context_text, fixed_question)
@@ -288,6 +290,7 @@ def ask_bot(question: str):
         return {"answer": AI_UNAVAILABLE_MSG, "sources": []}
 
     if not answer or len(answer.strip()) < 5 or "don't have that information" in answer.lower():
+        record_unanswered_question(question)
         return {"answer": FALLBACK_MSG, "sources": []}
 
     final_result = {"answer": clean_llm_output(answer), "sources": sources}
@@ -323,6 +326,7 @@ def stream_bot(question: str):
 
         context_text, sources = get_context(fixed_question)
         if not context_text:
+            record_unanswered_question(question)
             yield {"type": "sources", "data": []}
             yield {"type": "token", "data": FALLBACK_MSG}
             return
@@ -346,8 +350,12 @@ def stream_bot(question: str):
                     "answer": clean_llm_output(full_response),
                     "sources": sources,
                 }
-        except Exception:
+            else:
+                record_unanswered_question(question)
+        except Exception as e:
+            record_error(f"RAG stream error: {e}")
             yield {"type": "token", "data": AI_UNAVAILABLE_MSG}
 
-    except Exception:
+    except Exception as e:
+        record_error(f"RAG error: {e}")
         yield {"type": "token", "data": AI_UNAVAILABLE_MSG}

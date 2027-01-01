@@ -3,6 +3,7 @@ import time
 from openai import OpenAI
 from httpx import Timeout
 from dotenv import load_dotenv
+from relayops_reporter import record_error
 
 load_dotenv()
 
@@ -122,8 +123,10 @@ def call_llm(messages: list, max_tokens: int = 600) -> str:
             return _stream_provider_response(provider_name, messages, max_tokens)
         except Exception as e:
             print(f"❌ {provider_name} failed: {e}")
+            record_error(f"LLM {provider_name} failed: {e}")
             last_error = str(e)
             continue
+    record_error(f"All AI models failed. Last error: {last_error}")
     raise Exception(f"All AI models failed. Last error: {last_error}")
 
 

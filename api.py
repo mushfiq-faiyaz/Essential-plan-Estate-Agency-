@@ -10,8 +10,13 @@ from urllib.parse import urlparse
 from rag_engine import (
     ask_bot, stream_bot, warm_up as warm_up_rag,
     is_ready as is_rag_ready, wait_until_ready as wait_rag_ready,
+    AI_UNAVAILABLE_MSG,
 )
 from llm_client import warm_up_clients
+from relayops_reporter import (
+    start_reporter, record_chat_start, record_chat_end,
+    record_message_answered, record_unanswered_question, record_error,
+)
 import os
 import json
 import secrets
@@ -25,7 +30,7 @@ from client_config import (
     BOOKING_URL, AGENCY_PHONE, AGENCY_EMAIL, AGENCY_ADDRESS, PRIVACY_POLICY_URL,
     PRIMARY_COLOR, BORDER_COLOR, BOT_BG,
     MAX_DAILY_LIMIT, DAILY_LIMIT_PER_IP, SESSION_TTL, LIMIT_MESSAGE,
-    EMERGENCY_NOTICE, FOOTER_NOTICE, FRIENDLY_ERROR_MSG,
+    EMERGENCY_NOTICE, FOOTER_NOTICE, FRIENDLY_ERROR_MSG, FALLBACK_MSG,
 )
 
 load_dotenv()
@@ -152,6 +157,7 @@ def _background_startup():
 async def lifespan(app):
     # Launch warm-up immediately in background thread — port opens instantly!
     threading.Thread(target=_background_startup, daemon=True, name="BackgroundWarmup").start()
+    start_reporter()
     yield
 
 
@@ -178,6 +184,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     print(f"⚠️ Unhandled server error: {exc}")
+    record_error(f"Unhandled server error: {exc}")
     return JSONResponse(
         status_code=500,
         content={"detail": FRIENDLY_ERROR_MSG},
@@ -314,6 +321,8 @@ def chat(request: Request, req: ChatRequest, x_auth_token: str = Header(None)):
     _validate_token(x_auth_token, request)
     if not is_app_ready():
         wait_until_ready(timeout=60.0)
+    session_key = x_auth_token or _get_real_ip(request)
+    record_chat_start(session_key)
     try:
         result = ask_bot(req.message)
         answer = result.get("answer", "")
@@ -326,10 +335,20 @@ def chat(request: Request, req: ChatRequest, x_auth_token: str = Header(None)):
             result["sources"] = result["sources"][:2]
 
         result["answer"] = answer
+        if (
+            answer
+            and answer != AI_UNAVAILABLE_MSG
+            and answer != FALLBACK_MSG
+            and "don't have that information" not in answer.lower()
+        ):
+            record_message_answered()
         return result
     except Exception as e:
         print(f"⚠️ Chat error: {e}")
+        record_error(f"Chat error: {e}")
         return {"answer": FRIENDLY_ERROR_MSG, "sources": []}
+    finally:
+        record_chat_end(session_key)
 
 
 @app.post("/chat/stream")
@@ -337,9 +356,12 @@ def chat(request: Request, req: ChatRequest, x_auth_token: str = Header(None)):
 def chat_stream(request: Request, req: ChatRequest, x_auth_token: str = Header(None)):
     _verify_origin(request, x_auth_token or "")
     _validate_token(x_auth_token, request)
+    session_key = x_auth_token or _get_real_ip(request)
+    record_chat_start(session_key)
 
     def event_generator():
         has_sent_text = False
+        full_text = ""
         try:
             # If still getting ready in background, wait for initialization before streaming
             if not is_app_ready():
@@ -363,17 +385,28 @@ def chat_stream(request: Request, req: ChatRequest, x_auth_token: str = Header(N
                         continue
 
                     has_sent_text = True
+                    full_text += event["data"]
 
                 yield f"data: {json.dumps(event)}\n\n"
 
             if not has_sent_text:
+                record_unanswered_question(req.message)
                 fallback = {"type": "token", "data": f"I don't have that information. Please contact Maple Key Estates directly on {AGENCY_PHONE} or email {AGENCY_EMAIL}."}
                 yield f"data: {json.dumps(fallback)}\n\n"
+            elif (
+                full_text.strip() != AI_UNAVAILABLE_MSG
+                and full_text.strip() != FALLBACK_MSG
+                and "don't have that information" not in full_text.lower()
+            ):
+                record_message_answered()
         except Exception as e:
             print(f"⚠️ Stream error: {e}")
+            record_error(f"Stream error: {e}")
             if not has_sent_text:
                 fallback = {"type": "token", "data": FRIENDLY_ERROR_MSG}
                 yield f"data: {json.dumps(fallback)}\n\n"
+        finally:
+            record_chat_end(session_key)
 
     return StreamingResponse(
         event_generator(),
