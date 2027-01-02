@@ -432,6 +432,13 @@
         }
     }
 
+    function hideBottomSpacer() {
+        if (bottomSpacer) {
+            bottomSpacer.style.height = '0px';
+            bottomSpacer.style.display = 'none';
+        }
+    }
+
     function anchorTurnToTop(userRow, botRow) {
         if (!userRow) return;
         updateBottomSpacer(userRow, botRow);
@@ -595,6 +602,7 @@
     }
 
     function handleQuickAction(action) {
+        const isFirstQuestion = !chatLog.some(m => m.role === 'user');
         removeInitialChips();
 
         const instantResponse = findInstantAnswer(action);
@@ -608,7 +616,11 @@
         const botRow = renderMessage('bot', botText, tBot, { skipScroll: true });
         chatLog.push({ role: 'assistant', content: botText, time: tBot });
 
-        anchorTurnToTop(userRow, botRow);
+        if (isFirstQuestion) {
+            hideBottomSpacer();
+        } else {
+            anchorTurnToTop(userRow, botRow);
+        }
     }
 
     // --- History & overlay stack (mobile Back button support) ---
@@ -727,6 +739,7 @@
         const text = input.value.trim();
         if (!text) return;
 
+        const isFirstQuestion = !chatLog.some(m => m.role === 'user');
         removeInitialChips();
         userScrolledUp = false; 
 
@@ -742,13 +755,21 @@
             const tBot = getTime();
             const botRow = renderMessage('bot', instantResponse, tBot, { skipScroll: true });
             chatLog.push({ role: 'assistant', content: instantResponse, time: tBot });
-            anchorTurnToTop(userRow, botRow);
+            if (isFirstQuestion) {
+                hideBottomSpacer();
+            } else {
+                anchorTurnToTop(userRow, botRow);
+            }
             return;
         }
 
         if (!checkLimits()) {
             const botRow = renderMessage('bot', LIMIT_MESSAGE, getTime(), { skipScroll: true });
-            anchorTurnToTop(userRow, botRow);
+            if (isFirstQuestion) {
+                hideBottomSpacer();
+            } else {
+                anchorTurnToTop(userRow, botRow);
+            }
             return;
         }
 
@@ -760,7 +781,11 @@
         botRow.className = 'lr-msg-row bot';
         botRow.innerHTML = getBotAvatarHtml() + `<div class="lr-msg bot"><div class="lr-typing-indicator"><span></span><span></span><span></span></div></div>`;
         appendToMessages(botRow);
-        anchorTurnToTop(userRow, botRow);
+        if (isFirstQuestion) {
+            hideBottomSpacer();
+        } else {
+            anchorTurnToTop(userRow, botRow);
+        }
 
         const botDiv = botRow.querySelector('.lr-msg');
         let accumulatedText = "";
@@ -818,14 +843,18 @@
             const styles = getComputedStyle(messages);
             const padTop = parseFloat(styles.paddingTop) || 0;
             const prevScrollPos = messages.scrollTop;
-            const wasUserRowAtTop = Math.abs(userRow.getBoundingClientRect().top - messages.getBoundingClientRect().top - padTop) < 5;
+            const wasUserRowAtTop = !isFirstQuestion && Math.abs(userRow.getBoundingClientRect().top - messages.getBoundingClientRect().top - padTop) < 5;
 
             botDiv.innerHTML = `<div class="lr-msg-text">${formatText(finalText)}</div><div class="lr-timestamp">${tBot}</div>`;
             chatLog.push({ role: 'assistant', content: finalText, time: tBot });
 
-            updateBottomSpacer(userRow, botRow);
-            if (wasUserRowAtTop) {
-                messages.scrollTop += (userRow.getBoundingClientRect().top - messages.getBoundingClientRect().top) - padTop;
+            if (!isFirstQuestion) {
+                updateBottomSpacer(userRow, botRow);
+                if (wasUserRowAtTop) {
+                    messages.scrollTop += (userRow.getBoundingClientRect().top - messages.getBoundingClientRect().top) - padTop;
+                } else {
+                    messages.scrollTop = prevScrollPos;
+                }
             } else {
                 messages.scrollTop = prevScrollPos;
             }
@@ -837,8 +866,13 @@
             } else if (error && error.message === "NOT_ALLOWED") {
                 friendlyMsg = "This chat is not available on this website.";
             }
+            const prevScrollPos = messages.scrollTop;
             botDiv.innerHTML = `<div class="lr-msg-text" style="color:#6b7280;">${friendlyMsg}</div>`;
-            updateBottomSpacer(userRow, botRow);
+            if (!isFirstQuestion) {
+                updateBottomSpacer(userRow, botRow);
+            } else {
+                messages.scrollTop = prevScrollPos;
+            }
         } finally {
             input.disabled = false;
             sendBtn.disabled = false;
